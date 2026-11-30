@@ -17,15 +17,15 @@
     <CopyLocalLockFileAssemblies Condition="$([MSBuild]::IsOSPlatform('OSX')) != 'true'">false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
-  <!-- macOS uses the MonoGame Native runtime (libmgruntime.dylib -> Metal) by default;
-       -p:UseMonoGameNative=false falls back to DesktopGL (OpenGL). Other desktop platforms always use DesktopGL. -->
+  <!-- DesktopGL (OpenGL) is the default on every platform. The MonoGame Native runtime
+       (libmgruntime.dylib -> MoltenVK/Metal on macOS) needs effect content rebuilt for SPIR-V,
+       so it is opt-in until that pipeline runs on macOS: -p:UseMonoGameNative=true -->
   <PropertyGroup>
-    <UseMonoGameNative Condition="'$(UseMonoGameNative)' == '' AND $([MSBuild]::IsOSPlatform('OSX'))">true</UseMonoGameNative>
     <UseMonoGameNative Condition="'$(UseMonoGameNative)' == ''">false</UseMonoGameNative>
     <MGPackageName>MonoGame.Framework.DesktopGL</MGPackageName>
     <MGFrameworkDll>$(PkgMonoGame_Framework_DesktopGL)/lib/net8.0/MonoGame.Framework.dll</MGFrameworkDll>
     <MGPackageName Condition="'$(UseMonoGameNative)' == 'true'">MonoGame.Framework.Native</MGPackageName>
-    <MGFrameworkDll>$(PkgMonoGame_Framework_Native)/lib/netstandard2.1/MonoGame.Framework.dll</MGFrameworkDll>
+    <MGFrameworkDll Condition="'$(UseMonoGameNative)' == 'true'">$(PkgMonoGame_Framework_Native)/lib/netstandard2.1/MonoGame.Framework.dll</MGFrameworkDll>
   </PropertyGroup>
 
   <ItemGroup>
