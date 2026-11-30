@@ -139,8 +139,8 @@
   </Target>
 
   <!-- Window icon: FreeSO embeds Icon.bmp, and the macOS bundle needs an .icns. -->
-  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX')) And Exists('$(MSBuildProjectDirectory)/../../FreeSO/TSOClient/tso.client/Icon.bmp')">
-    <None Include="../../FreeSO/TSOClient/tso.client/Icon.bmp" Link="Icon.bmp">
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX')) And Exists('$(MSBuildProjectDirectory)/../../../FreeSO/TSOClient/tso.client/Icon.bmp')">
+    <None Include="../../../FreeSO/TSOClient/tso.client/Icon.bmp" Link="Icon.bmp">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>
