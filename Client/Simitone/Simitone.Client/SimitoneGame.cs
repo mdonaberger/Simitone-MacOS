@@ -49,13 +49,18 @@ namespace Simitone.Client
             FSOEnvironment.TexCompress = false;
             UILotControl.ShowSimanticsExceptions = !FSOEnvironment.Args.Contains("nosimantics-exc");
 
-            FSOEnvironment.DPIScaleFactor = GlobalSettings.Default.DPIScaleFactor;
+            // High-density displays: lay the UI out on a canvas of twice the window's point size and
+            // draw it at half scale into the same backbuffer. Every element (and every mouse
+            // coordinate, via the existing DPIScaleFactor divisions) then lands at half its previous
+            // on-screen size, while vector text keeps its resolution instead of being upscaled.
+            FSOEnvironment.RenderScaleFactor = DetectPixelScale();
+            FSOEnvironment.DPIScaleFactor = 1f;
 
             if (!FSOEnvironment.SoftwareKeyboard)
             {
                 Graphics.SynchronizeWithVerticalRetrace = true;
-                Graphics.PreferredBackBufferWidth = (int)(GlobalSettings.Default.GraphicsWidth * FSOEnvironment.DPIScaleFactor);
-                Graphics.PreferredBackBufferHeight = (int)(GlobalSettings.Default.GraphicsHeight * FSOEnvironment.DPIScaleFactor);
+                Graphics.PreferredBackBufferWidth = (int)GlobalSettings.Default.GraphicsWidth;
+                Graphics.PreferredBackBufferHeight = (int)GlobalSettings.Default.GraphicsHeight;
                 Graphics.HardwareModeSwitch = false;
                 Graphics.ApplyChanges();
             }
@@ -97,6 +102,56 @@ namespace Simitone.Client
             uiLayer.CurrentUIScreen.GameResized();
         }
 
+        [System.Runtime.InteropServices.DllImport("/System/Library/Frameworks/AppKit.framework/AppKit",
+            EntryPoint = "objc_msgSend")]
+        private static extern IntPtr ObjCMsgSend(IntPtr receiver, IntPtr selector);
+
+        // objc_msgSend returns a double in the XMM registers; a separate signature is required.
+        [System.Runtime.InteropServices.DllImport("/System/Library/Frameworks/AppKit.framework/AppKit",
+            EntryPoint = "objc_msgSend")]
+        private static extern double ObjCMsgSendDouble(IntPtr receiver, IntPtr selector);
+
+        [System.Runtime.InteropServices.DllImport("/System/Library/Frameworks/AppKit.framework/AppKit",
+            EntryPoint = "objc_getClass")]
+        private static extern IntPtr ObjCGetClass(string name);
+
+        [System.Runtime.InteropServices.DllImport("/System/Library/Frameworks/AppKit.framework/AppKit",
+            EntryPoint = "sel_registerName")]
+        private static extern IntPtr SelRegisterName(string name);
+
+        /// <summary>Backing scale of the main display (2.0 on Retina, 1.0 otherwise).</summary>
+        private static double NSScreenMainScale()
+        {
+            var screenClass = ObjCGetClass("NSScreen");
+            if (screenClass == IntPtr.Zero) return 1.0;
+            var screen = ObjCMsgSend(screenClass, SelRegisterName("mainScreen"));
+            if (screen == IntPtr.Zero) return 1.0;
+            return ObjCMsgSendDouble(screen, SelRegisterName("backingScaleFactor"));
+        }
+
+        /// <summary>
+        /// UI units per window point on a high-density display. 0.5 renders the UI at twice the window's
+        /// resolution (half the old on-screen size, sharp text); the extra factor below makes the
+        /// elements a little larger than that bare half-size for comfortable clicking.
+        /// </summary>
+        private const float RetinaUIScale = 0.575f;
+
+        /// <summary>
+        /// Device pixels per window point on this display (2 on Retina, 1 otherwise).
+        /// </summary>
+        private float DetectPixelScale()
+        {
+            try
+            {
+                if (NSScreenMainScale() >= 1.5) return 2f;
+            }
+            catch
+            {
+                // not on macOS
+            }
+            return 1f;
+        }
+
         /// <summary>
         /// Allows the game to perform any initialization it needs to before starting to run.
         /// This is where it can query for any required services and load any non-graphic
@@ -108,7 +163,18 @@ namespace Simitone.Client
             GameScreen.MainWindow = Window;
             MouseInputPump.Poll();
             var settings = GlobalSettings.Default;
-            if (FSOEnvironment.DPIScaleFactor != 1 || FSOEnvironment.SoftwareDepth)
+            if (FSOEnvironment.RenderScaleFactor > 1f)
+            {
+                // Window stays in points; the UI is laid out on a larger canvas and drawn down onto it.
+                // A scale below 1 makes elements smaller and sharper than the old 1:1 layout, and the
+                // canvas is sized so the whole layout still maps exactly onto the window.
+                var uiScale = RetinaUIScale;
+                settings.GraphicsWidth = (int)Math.Round(GraphicsDevice.Viewport.Width / uiScale);
+                settings.GraphicsHeight = (int)Math.Round(GraphicsDevice.Viewport.Height / uiScale);
+                FSOEnvironment.DPIScaleFactor = uiScale;
+
+            }
+            else if (FSOEnvironment.DPIScaleFactor != 1 || FSOEnvironment.SoftwareDepth)
             {
                 settings.GraphicsWidth = (int)(GraphicsDevice.Viewport.Width / FSOEnvironment.DPIScaleFactor);
                 settings.GraphicsHeight = (int)(GraphicsDevice.Viewport.Height / FSOEnvironment.DPIScaleFactor);
@@ -352,28 +418,11 @@ namespace Simitone.Client
         /// UnloadContent will be called once per game and is the place to unload
         /// all content.
         /// </summary>
-        private int _fpsFrames;
-        private double _fpsElapsed;
-
         protected override void Draw(GameTime gameTime)
         {
             MouseInputPump.Poll();
             base.Draw(gameTime);
             TestMode.AfterDraw(GraphicsDevice);
-
-            var fpsLog = Environment.GetEnvironmentVariable("SIMITONE_FPSLOG");
-            if (!string.IsNullOrEmpty(fpsLog))
-            {
-                _fpsFrames++;
-                _fpsElapsed += gameTime.ElapsedGameTime.TotalSeconds;
-                if (_fpsElapsed >= 1.0)
-                {
-                    System.IO.File.AppendAllText(fpsLog,
-                        $"FRAMES fps={_fpsFrames / _fpsElapsed:F1} gpu=\n");
-                    _fpsFrames = 0;
-                    _fpsElapsed = 0;
-                }
-            }
         }
 
         protected override void UnloadContent()
