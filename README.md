@@ -612,3 +612,20 @@ Further questions can be directed at my PR manager, uh, ... burglar cop.
 
 * Rain loop sound - Rubaoliva (CC0) -  <a target="_blank" href="https://freesound.org/s/624645/">Original file here</a>
 * Thunder sound - Raclure (CC0) -  <a target="_blank" href="https://freesound.org/s/458870/">Original file here</a>
+
+## macOS app bundle / DMG
+
+```bash
+# plain app + dmg (no game data; what the GitHub release ships)
+./packaging/make-macos-dmg.sh --version 0.8.23
+
+# app + dmg with The Sims 1 copied inside, auto-configured on first launch
+./packaging/make-macos-dmg.sh --version 0.8.23 --with-game-data "/path/to/The Sims"
+```
+
+The bundle mirrors the flat publish output into `Simitone.app/Contents/MacOS` (Eto only writes the
+`.icns` into `Contents/Resources`), fixes the `libSDL2.dylib` alias and the `Resources` layout MonoGame
+expects, and ad-hoc signs the result. `--with-game-data` writes `SimsPath.txt` next to the executable;
+on first launch the game resolves that path (absolute, or relative to the executable) and stores it in
+`config.ini`, so the app opens straight into the bundled installation. Such a build contains a copy of
+the game and must not be redistributed.
