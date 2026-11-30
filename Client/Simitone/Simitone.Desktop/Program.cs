@@ -67,6 +67,7 @@ namespace Simitone.Windows
             userDir = userDir.Replace('\\', '/');
             FSOEnvironment.UserDir = userDir;
             Directory.CreateDirectory(FSOEnvironment.UserDir);
+            SeedBundledConfig(userDir);
 
             ILocator gameLocator;
             if (linux && Directory.Exists("/Users"))
@@ -320,8 +321,15 @@ namespace Simitone.Windows
 
             if (path != null)
             {
-                FSOEnvironment.ContentDir = "Content/";
-                FSOEnvironment.GFXContentDir = "Content/" + (useDX ? "DX/" : "OGL/");
+                // MonoGame looks content up under <exe>/../Resources when running from an
+                // .app bundle, so resolve the shared Content folder the same way it will.
+                var contentBase = "Content/";
+                if (linux && baseDir.EndsWith("/Contents/MacOS/") && Directory.Exists(Path.Combine(baseDir, "Content")))
+                {
+                    contentBase = Path.Combine(baseDir, "Content").Replace('\\', '/') + "/";
+                }
+                FSOEnvironment.ContentDir = contentBase;
+                FSOEnvironment.GFXContentDir = contentBase + (useDX ? "DX/" : "OGL/");
                 FSOEnvironment.Linux = linux;
                 FSOEnvironment.DirectX = useDX;
                 FSOEnvironment.GameThread = Thread.CurrentThread;
@@ -360,6 +368,41 @@ namespace Simitone.Windows
                 Console.WriteLine("  Steam Play/Proton: ~/.steam/steam/steamapps/common/The Sims/");
                 Console.WriteLine("  Wine: ~/.wine/drive_c/Program Files/Maxis/The Sims/");
                 Environment.Exit(1);
+            }
+        }
+
+        /// <summary>
+        /// If the bundle ships a "SimsPath" default (see the packaged .app), apply it to config.ini
+        /// on first launch so the game opens straight into the provided installation.
+        /// </summary>
+        private static void SeedBundledConfig(string userDir)
+        {
+            try
+            {
+                var configPath = Path.Combine(userDir, "config.ini");
+                var seedPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SimsPath.txt");
+                if (!File.Exists(seedPath)) return;
+
+                var bundled = File.ReadAllText(seedPath).Trim().Replace('\\', '/');
+                if (string.IsNullOrEmpty(bundled)) return;
+                if (!Path.IsPathRooted(bundled))
+                    bundled = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, bundled));
+                if (!bundled.EndsWith("/")) bundled += "/";
+                if (!Directory.Exists(bundled)) return;
+
+                var alreadyConfigured = File.Exists(configPath) &&
+                    File.ReadAllText(configPath).Contains($"TS1HybridPath={bundled}") &&
+                    File.ReadAllText(configPath).Contains("TS1InstallationConfigured=True");
+                if (alreadyConfigured) return;
+
+                GlobalSettings.Default.TS1HybridPath = bundled;
+                GlobalSettings.Default.TS1IsSteamInstall = false;
+                GlobalSettings.Default.TS1InstallationConfigured = true;
+                GlobalSettings.Default.Save();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Could not apply bundled Sims path: " + ex.Message);
             }
         }
 

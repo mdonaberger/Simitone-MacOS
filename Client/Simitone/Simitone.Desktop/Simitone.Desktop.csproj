@@ -118,6 +118,34 @@
           StandardOutputImportance="low" />
   </Target>
 
+  <!-- Eto builds Simitone.Desktop.app but only fills Contents/Resources with the .icns, so mirror the
+       flat build output (and the MonoGame resolver directory) into the bundle as well. -->
+  <Target Name="SyncMacAppBundle" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <PropertyGroup>
+      <MacBundleDir>$(OutDir)Simitone.Desktop.app/Contents/MacOS/</MacBundleDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <BundlePayload Include="$(OutDir)*.*;$(OutDir)**/*" Exclude="$(OutDir)Simitone.Desktop.app/**;$(OutDir)Monogame/**;$(OutDir)Resources/**" />
+    </ItemGroup>
+    <Copy SourceFiles="@(BundlePayload)" DestinationFiles="@(BundlePayload->'$(MacBundleDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" Condition="Exists('$(MacBundleDir)')" />
+    <Exec Condition="Exists('$(MacBundleDir)')"
+          Command="cd &quot;$(MacBundleDir.TrimEnd('/'))&quot; &amp;&amp; ln -sfn libSDL2-2.0.0.dylib libSDL2.dylib &amp;&amp; rm -rf Resources &amp;&amp; ln -sfn . Resources"
+          StandardOutputImportance="low" />
+    <ItemGroup Condition="Exists('$(OutDir)Monogame/MacOS/MonoGame.Framework.dll')">
+      <BundleMonoGame Include="$(OutDir)Monogame/MacOS/*" />
+    </ItemGroup>
+    <MakeDir Directories="$(MacBundleDir)Monogame/MacOS" Condition="Exists('$(MacBundleDir)')" />
+    <Copy SourceFiles="@(BundleMonoGame)" DestinationFolder="$(MacBundleDir)Monogame/MacOS" SkipUnchangedFiles="true" Condition="Exists('$(MacBundleDir)')" />
+  </Target>
+
+  <!-- Window icon: FreeSO embeds Icon.bmp, and the macOS bundle needs an .icns. -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX')) And Exists('$(MSBuildProjectDirectory)/../../FreeSO/TSOClient/tso.client/Icon.bmp')">
+    <None Include="../../FreeSO/TSOClient/tso.client/Icon.bmp" Link="Icon.bmp">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+
   <!-- Exclude server executables and duplicate content from publish to avoid NETSDK1152 errors -->
   <Target Name="RemoveConflictingPublishFiles" AfterTargets="ComputeFilesToPublish">
     <ItemGroup>
