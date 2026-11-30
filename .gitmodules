@@ -1,3 +1,4 @@
 [submodule "FreeSO"]
 	path = FreeSO
-	url = https://github.com/alexjyong/FreeSO
+	url = https://github.com/mdonaberger/FreeSO-1.git
+	branch = macos-input-fixes
