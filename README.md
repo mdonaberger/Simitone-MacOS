@@ -1,4 +1,38 @@
-![image](https://user-images.githubusercontent.com/6294155/29047328-2bb60b54-7bc3-11e7-8d88-cee5309495ed.png)
+<img width="100%" alt="Simitone" src="https://user-images.githubusercontent.com/6294155/29047328-2bb60b54-7bc3-11e7-8d88-cee5309495ed.png">
+
+# macOS Tahoe / Apple Silicon port (mdonaberger/Simitone-MacOS)
+
+This branch (`macos-tahoe`) is a macOS-focused fork of [alexjyong/Simitone](https://github.com/alexjyong/Simitone)
+**intended to be merged upstream** once it has soaked. Everything upstream builds still builds; the work
+below is additive and scoped to making the game compile and play on macOS 26 (Tahoe) on arm64.
+
+**Progress**
+
+| Area | State |
+| --- | --- |
+| Build (`dotnet build Client/Simitone/Simitone.Desktop`) | ✅ builds on macOS Tahoe arm64 with the .NET 10 SDK |
+| Launch with real game files (`-path .../FreeSO/`) | ✅ loads neighbourhoods, lots and CAS, runs at 60 fps |
+| Rendering | ✅ OpenGL (MonoGame DesktopGL) — no XQuartz or wine needed |
+| Audio | ✅ CoreAudio via MonoGame/SDL2 (`-nosound` only for headless runs) |
+| Input | 🟡 quick clicks were lost between 60 Hz polls on macOS trackpads; a transition queue (`MouseInputPump`) plus pre-hit-test matrix recalculation fixed most screens, the neighbourhood/family-select screen is still being tuned |
+| Metal backend (MonoGame Native runtime, `-p:UseMonoGameNative=true`) | 🟡 wired up (vendored arm64 `libmgruntime.dylib`), blocked on rebuilding effect content for SPIR-V, which needs a working wine + MGCB toolchain on Tahoe |
+| Packaging (`.app`, `dotnet publish -r osx-arm64`) | ⏳ next |
+
+**What changed for macOS**
+
+- `Simitone.Desktop` selects the MonoGame package and native bits per platform, copies the MonoGame
+  framework next to the app (plus `Monogame/{Linux,MacOS,WindowsGL}` for the assembly resolver), and creates
+  the `Resources` layout MonoGame expects from a flat output directory.
+- `FreeSO` projects target .NET 9 and MonoGame 3.8.6.1 so the desktop build runs on current SDKs.
+- `MouseInputPump` queues press/release transitions so a fast click is never missed, and `UIElement`
+  refreshes its transform matrix before hit-testing (matrices used to refresh only at draw time, so clicks
+  during camera tweens tested stale positions).
+- Diagnostics: `SIMITONE_INPUT_DEBUG=1`, `SIMITONE_INPUT_EVERYFRAME=1`, `SIMITONE_CLICK_DEBUG=1`,
+  and `SIMITONE_FPSLOG=<path>` (one line per second of frames).
+
+The FreeSO side of these changes lives on
+[mdonaberger/FreeSO-1 `macos-input-fixes`](https://github.com/mdonaberger/FreeSO-1/tree/macos-input-fixes),
+and this repo's submodule points at it.
 
 # Note: This is a forked version of Simitone with some updates that are not in the current version at the time of writing.
 # This is not affliated with the Simitone Team!!
@@ -8,7 +42,7 @@
 Alternative C# Frontend for The Sims 1, based off of FreeSO. http://freeso.org 
 (***REQUIRES*** a legitimate copy of The Sims: Complete Collection)
 
-**Supported Platforms:** Windows, Linux. MacOS builds but DOES NOT WORK. PRs are welcome!
+**Supported Platforms:** Windows, Linux. macOS: builds and runs on Tahoe arm64 (see the port notes above); it is still being tuned before it can be called supported.
 
 ![image](https://user-images.githubusercontent.com/6294155/68995217-112b2680-0883-11ea-9f92-1acc839a7ec0.png)
 
