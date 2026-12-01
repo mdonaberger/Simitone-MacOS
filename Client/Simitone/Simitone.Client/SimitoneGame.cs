@@ -93,8 +93,12 @@ namespace Simitone.Client
             GlobalSettings.Default.GraphicsWidth = width;
             GlobalSettings.Default.GraphicsHeight = height;
 
-            var canvasWidth = (int)(width / FSOEnvironment.DPIScaleFactor);
-            var canvasHeight = (int)(height / FSOEnvironment.DPIScaleFactor);
+            // Layout canvas: one UI unit covers UIScale window pixels. DPIScaleFactor converts pointer to
+            // world coordinates and is 1 on the desktop build, so dividing by it collapsed the canvas to
+            // the window size on every resize and left the world drawn at the wrong scale.
+            var uiScale = FSOEnvironment.UIScale > 0 ? FSOEnvironment.UIScale : 1f;
+            var canvasWidth = (int)Math.Round(width / uiScale);
+            var canvasHeight = (int)Math.Round(height / uiScale);
 
             newChange = false;
 
