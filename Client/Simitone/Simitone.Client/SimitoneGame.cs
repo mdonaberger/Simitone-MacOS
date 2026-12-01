@@ -180,8 +180,12 @@ namespace Simitone.Client
                 var uiScale = RetinaUIScale;
                 settings.GraphicsWidth = (int)Math.Round(GraphicsDevice.Viewport.Width / uiScale);
                 settings.GraphicsHeight = (int)Math.Round(GraphicsDevice.Viewport.Height / uiScale);
-                FSOEnvironment.DPIScaleFactor = uiScale;
 
+                // The UI is laid out on this larger canvas and drawn at this scale, but window
+                // coordinates still map 1:1 onto world coordinates: DPIScaleFactor must stay 1 or
+                // picking divides the pointer and it drifts away from the cursor.
+                FSOEnvironment.UIScale = uiScale;
+                FSOEnvironment.DPIScaleFactor = 1f;
             }
             else if (FSOEnvironment.DPIScaleFactor != 1 || FSOEnvironment.SoftwareDepth)
             {
