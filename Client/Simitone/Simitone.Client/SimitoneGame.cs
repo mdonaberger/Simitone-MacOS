@@ -34,7 +34,6 @@ namespace Simitone.Client
     public class SimitoneGame : FSO.Common.Rendering.Framework.Game
     {
         public UILayer uiLayer;
-        private FramePresenter Presenter;
         public _3DLayer SceneMgr;
         private bool HasUpdated;
 
@@ -98,6 +97,12 @@ namespace Simitone.Client
             var canvasHeight = (int)(height / FSOEnvironment.DPIScaleFactor);
 
             newChange = false;
+
+            // The world draws through its own offscreen buffers, sized from the viewport; rebuild them
+            // here as well as from the UI screen, or the scene keeps its old size after a resize and
+            // covers only part of the window.
+            FSO.Common.Utils.PPXDepthEngine.InitScreenTargets();
+
             if (uiLayer?.CurrentUIScreen == null) return;
 
             uiLayer.SpriteBatch.ResizeBuffer(GlobalSettings.Default.GraphicsWidth, GlobalSettings.Default.GraphicsHeight);
@@ -268,13 +273,8 @@ namespace Simitone.Client
 
             WorldContent.Init(this.Services, Content.RootDirectory);
 
-            Presenter = new FramePresenter(GraphicsDevice, GlobalSettings.Default.GraphicsWidth, GlobalSettings.Default.GraphicsHeight);
-            Presenter.Mode = Simitone.Client.UpscalePreference.Mode;
-            Simitone.Client.UpscalePreference.Changed += mode => { if (Presenter != null) Presenter.Mode = mode; };
-
             base.Screen.Layers.Add(SceneMgr);
             base.Screen.Layers.Add(uiLayer);
-            Simitone.Client.MacMenu.Install();
             GameFacade.LastUpdateState = base.Screen.State;
 
             // Try setting icon again after full initialization (for window managers that need it)
@@ -433,6 +433,7 @@ namespace Simitone.Client
             MouseInputPump.Poll();
 
             base.Draw(gameTime);
+
             TestMode.AfterDraw(GraphicsDevice);
         }
 
