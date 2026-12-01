@@ -500,6 +500,7 @@ namespace Simitone.Client
             if (HITVM.Get() != null) HITVM.Get().Tick();
 
             base.Update(gameTime);
+            TestMode.Pump();
             GameThread.UpdateExecuting = false;
         }
     }
