@@ -426,7 +426,17 @@ namespace Simitone.Client.UI.Panels
                 else
                 {
                     DrawLocalTexture(batch, WhitePx, null, new Vector2(0, 0), new Vector2(211, 128), UIStyle.Current.Bg);
-                    DrawLocalTexture(batch, Div, DivRect, new Vector2(211, 0), Vector2.One, UIStyle.Current.Bg);
+
+                    // The divider is a white gradient mask that starts at x=211. Drawn at the UI scale
+                    // (0.575 on a high-density display) that edge lands between device pixels, and the
+                    // first column blends across a 1px boundary that reads as a bright vertical line.
+                    // Snap the destination to whole pixels so the divider's edge is exactly one edge.
+                    var divX0 = LocalPointScreenX(211);
+                    var divX1 = LocalPointScreenX(211 + DivRect.Width);
+                    var divY0 = LocalPointScreenY(0);
+                    var divY1 = LocalPointScreenY(128);
+                    DrawLocalTextureRect(batch, Div, DivRect,
+                        new Rectangle(divX0, divY0, Math.Max(1, divX1 - divX0), Math.Max(1, divY1 - divY0)));
                 }
             }
             base.Draw(batch);
