@@ -39,6 +39,9 @@ namespace Simitone.Client.UI.Screens
     public class TS1CASScreen : UIScreen
     {
         private FSO.LotView.World World;
+
+        /// <summary>The CAS lot, exposed so the test harness can measure its alignment.</summary>
+        internal FSO.LotView.World CASWorld => World;
         public FSO.SimAntics.VM vm { get; set; }
         public VMNetDriver Driver;
         public BasicCamera Cam;

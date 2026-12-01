@@ -157,7 +157,20 @@ namespace Simitone.Client.Utils
         public static void Pump()
         {
             if (!Enabled) return;
-            var screen = GameFacade.Screens.CurrentUIScreen as TS1GameScreen ?? LastLotScreen;
+            var screen = GameFacade.Screens.CurrentUIScreen as TS1GameScreen;
+            // After a screen switch the lot screen is gone and its world disposed, so fall back to it
+            // only while it is still the current screen.
+            if (screen == null && LastLotScreen != null && GameFacade.Screens.CurrentUIScreen == LastLotScreen)
+            {
+                screen = LastLotScreen;
+            }
+            // The CAS screen has no lot screen, but the script still has to run there so it can
+            // measure the CAS lot.
+            if (screen == null && GameFacade.Screens.CurrentUIScreen is TS1CASScreen)
+            {
+                RunScript(null);
+                return;
+            }
             if (screen == null) return;
             RunScript(screen);
         }
@@ -225,7 +238,7 @@ namespace Simitone.Client.Utils
         /// </summary>
         private static void RunCommand(TS1GameScreen screen, string cmd)
         {
-            var vm = screen.vm;
+            var vm = screen?.vm;
             var space = cmd.IndexOf(' ');
             var name = (space == -1) ? cmd : cmd.Substring(0, space);
             var arg = (space == -1) ? "" : cmd.Substring(space + 1).Trim();
@@ -233,13 +246,14 @@ namespace Simitone.Client.Utils
             switch (name)
             {
                 case "speed":
-                    screen.ChangeSpeedTo(int.Parse(arg));
+                    screen?.ChangeSpeedTo(int.Parse(arg));
                     break;
                 case "wait":
                     var end = DateTime.Now.AddSeconds(double.Parse(arg, CultureInfo.InvariantCulture));
                     Waiting = (s) => DateTime.Now >= end;
                     break;
                 case "ticks":
+                    if (vm == null) break;
                     var endTick = vm.Scheduler.CurrentTickID + uint.Parse(arg);
                     Waiting = (s) => s.vm.Scheduler.CurrentTickID >= endTick;
                     break;
@@ -280,6 +294,7 @@ namespace Simitone.Client.Utils
                     break;
                 case "zoom":
                     //near/medium/far, or a numeric world zoom level (1-3)
+                    if (screen == null) break;
                     screen.LotControl.TargetZoom = arg switch
                     {
                         "near" => 1f,
@@ -292,23 +307,29 @@ namespace Simitone.Client.Utils
                 case "align":
                     // report how far the ground and the sprites disagree about which tile is under
                     // a set of screen pixels. They must agree, or the lot comes apart.
-                    ReportAlignment(screen.LotControl.World, "lot");
+                    ReportAlignment(CurrentWorld(), CurrentWorld() != null ? "world" : "none");
                     break;
                 case "rotate":
                     // rotate the lot view
-                    var rot = ((int)screen.LotControl.World.State.Rotation + int.Parse(arg, CultureInfo.InvariantCulture)) % 4;
-                    screen.LotControl.World.State.Rotation = (FSO.LotView.WorldRotation)rot;
-                    Log("rotation " + screen.LotControl.World.State.Rotation);
+                    var world = CurrentWorld();
+                    if (world == null) break;
+                    var rot = ((int)world.State.Rotation + int.Parse(arg, CultureInfo.InvariantCulture)) % 4;
+                    world.State.Rotation = (FSO.LotView.WorldRotation)rot;
+                    Log("rotation " + world.State.Rotation);
                     break;
                 case "precisezoom":
                     // set the continuous zoom factor directly, as the CAS screen does
-                    screen.LotControl.World.State.PreciseZoom = float.Parse(arg, CultureInfo.InvariantCulture);
-                    Log("precise zoom " + screen.LotControl.World.State.PreciseZoom);
+                    var pw = CurrentWorld();
+                    if (pw == null) break;
+                    pw.State.PreciseZoom = float.Parse(arg, CultureInfo.InvariantCulture);
+                    Log("precise zoom " + pw.State.PreciseZoom);
                     break;
                 case "level":
                     // set the storey the view is on
-                    screen.LotControl.World.State.Level = sbyte.Parse(arg, CultureInfo.InvariantCulture);
-                    Log("level " + screen.LotControl.World.State.Level);
+                    var lw = CurrentWorld();
+                    if (lw == null) break;
+                    lw.State.Level = sbyte.Parse(arg, CultureInfo.InvariantCulture);
+                    Log("level " + lw.State.Level);
                     break;
                 case "cas":
                     // enter the CAS screen (make a new Sim/family)
@@ -415,13 +436,22 @@ namespace Simitone.Client.Utils
         }
 
         /// <summary>
-        /// Reports how far the ground and the sprites disagree about which tile lies under a set of
-        /// screen pixels.
+        /// The world of the screen currently shown: the lot, or the CAS lot when the CAS screen is up.
+        /// </summary>
+        private static FSO.LotView.World CurrentWorld()
+        {
+            var cas = GameFacade.Screens.CurrentUIScreen as TS1CASScreen;
+            if (cas?.CASWorld != null) return cas.CASWorld;
+            return (GameFacade.Screens.CurrentUIScreen as TS1GameScreen)?.LotControl?.World;
+        }
+
+        /// <summary>
+        /// Reports how far the ground and the sprites are drawn apart.
         ///
         /// The ground is drawn through the camera (the terrain and the floors), while walls, objects
-        /// and Sims are drawn through the 2D batch's pixel projection. Both name a tile for a given
-        /// screen position, and they have to name the same one - otherwise the buildings and the Sims
-        /// come apart from the ground and the carpet, and the pointer lands on the wrong tile.
+        /// and Sims are drawn through the 2D batch's pixel projection. Both place the same tile, and
+        /// they have to place it at the same pixel - otherwise the buildings and the Sims come apart
+        /// from the ground and the carpet.
         /// </summary>
         private static void ReportAlignment(FSO.LotView.World world, string label)
         {
@@ -429,23 +459,49 @@ namespace Simitone.Client.Utils
             var state = world.State;
             var gd = state.Device;
 
-            float worst = 0;
-            var worstAt = Vector2.Zero;
-            for (int py = 40; py < gd.Viewport.Height - 40; py += 60)
+            // The live matrices the draw code uses: the camera's for the ground, the 2D batch's for
+            // the sprites.
+            var batchType = typeof(FSO.LotView.Utils._2DWorldBatch);
+            var batchProj = (Matrix)batchType.GetField("Projection", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(state._2D);
+            var batchView = (Matrix)batchType.GetField("View", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(state._2D);
+            var batchVP = batchView * batchProj;
+            var view = state.View;
+            var proj = state.Projection;
+
+            Vector2 SpritePixel(Vector2 tilePx)
             {
-                for (int px = 40; px < gd.Viewport.Width - 40; px += 60)
-                {
-                    var pos = new Vector2(px, py);
-                    // the ground, through the game's own picking
-                    var ground = world.EstTileAtPosWithScroll3D(pos);
-                    // the sprites, through the 2D tile mapping
-                    var sprite = state.WorldSpace.GetTileAtPosWithScroll(pos);
-                    var d = new Vector2(ground.X - sprite.X, ground.Y - sprite.Y).Length();
-                    if (d > worst) { worst = d; worstAt = pos; }
-                }
+                var v = Vector4.Transform(new Vector4(tilePx.X, tilePx.Y, 0, 1), batchVP);
+                return new Vector2((v.X / v.W * 0.5f + 0.5f) * gd.Viewport.Width,
+                                   (0.5f - v.Y / v.W * 0.5f) * gd.Viewport.Height);
             }
+            Vector2 GroundPixel(Vector3 worldPos)
+            {
+                var v = Vector4.Transform(new Vector4(worldPos, 1), view);
+                v = Vector4.Transform(v, proj);
+                return new Vector2((v.X / v.W * 0.5f + 0.5f) * gd.Viewport.Width,
+                                   (0.5f - v.Y / v.W * 0.5f) * gd.Viewport.Height);
+            }
+
+            // The two paths anchor differently - the sprites sit on the cadge (the shadow ellipse
+            // under an object), the ground on the terrain origin - so compare the SPACING between
+            // tiles, which is what decides whether the buildings and the Sims sit on the ground.
+            var tileA = state.CenterTile;
+            var tileB = state.CenterTile + new Vector2(1, 0);
+            var spriteStep = SpritePixel(state.WorldSpace.GetScreenFromTile(tileB))
+                           - SpritePixel(state.WorldSpace.GetScreenFromTile(tileA));
+            var groundStep = GroundPixel(FSO.LotView.WorldSpace.GetWorldFromTile(tileB))
+                           - GroundPixel(FSO.LotView.WorldSpace.GetWorldFromTile(tileA));
+            var stepDiff = (spriteStep - groundStep).Length();
+
             Log($"{label}: zoom={state.Zoom} preciseZoom={state.PreciseZoom} level={state.Level} " +
-                $"rotation={state.Rotation} - ground/sprite tile mismatch {worst:F3} tiles (worst at {worstAt})");
+                $"rotation={state.Rotation} - per-tile spacing differs by {stepDiff:F3} px " +
+                $"(sprite {spriteStep.X:F2},{spriteStep.Y:F2} vs ground {groundStep.X:F2},{groundStep.Y:F2})");
+
+            // What the game's own picking returns for the storey being viewed.
+            var centre = new Vector2(gd.Viewport.Width / 2f, gd.Viewport.Height / 2f);
+            var pick = world.EstTileAtPosWithScroll(centre, (sbyte)state.Level);
+            Log($"{label}: game pick at the view centre on storey {state.Level} = ({pick.X:F2},{pick.Y:F2}), " +
+                $"camera centre tile = {state.Camera2D.CenterTile}");
         }
 
         private static void Interact(TS1GameScreen screen, string arg)
