@@ -34,6 +34,7 @@ namespace Simitone.Client
     public class SimitoneGame : FSO.Common.Rendering.Framework.Game
     {
         public UILayer uiLayer;
+        private FramePresenter Presenter;
         public _3DLayer SceneMgr;
         private bool HasUpdated;
 
@@ -263,8 +264,16 @@ namespace Simitone.Client
             this.IsFixedTimeStep = true;
 
             WorldContent.Init(this.Services, Content.RootDirectory);
+
+            // The game draws into a canvas larger than the window on high-density displays, so resample
+            // it here with a selectable filter instead of letting the window server soften it.
+            Presenter = new FramePresenter(GraphicsDevice, GlobalSettings.Default.GraphicsWidth, GlobalSettings.Default.GraphicsHeight);
+            Presenter.Mode = Simitone.Client.UpscalePreference.Mode;
+            Simitone.Client.UpscalePreference.Changed += mode => { if (Presenter != null) Presenter.Mode = mode; };
+
             base.Screen.Layers.Add(SceneMgr);
             base.Screen.Layers.Add(uiLayer);
+            Simitone.Client.MacMenu.Install();
             GameFacade.LastUpdateState = base.Screen.State;
 
             // Try setting icon again after full initialization (for window managers that need it)
@@ -421,7 +430,19 @@ namespace Simitone.Client
         protected override void Draw(GameTime gameTime)
         {
             MouseInputPump.Poll();
-            base.Draw(gameTime);
+
+            if (Presenter != null && base.Screen != null)
+            {
+                base.Screen.RenderTargetOverride = Presenter.SceneTarget;
+                base.Draw(gameTime);
+                Presenter.Present(Presenter.SceneTarget, GraphicsDevice.PresentationParameters.BackBufferWidth,
+                    GraphicsDevice.PresentationParameters.BackBufferHeight);
+            }
+            else
+            {
+                base.Draw(gameTime);
+            }
+
             TestMode.AfterDraw(GraphicsDevice);
         }
 

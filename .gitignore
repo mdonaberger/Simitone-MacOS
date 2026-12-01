@@ -245,3 +245,6 @@ Client/Simitone/Simitone/
 Client/Simitone/TS1.Scripts
 # Downloaded 3D remesh pack (large binary asset, fetched separately)
 FSO.Remeshes/
+
+# Lossless Scaling (Windows x64 DLL, user-supplied; not redistributed)
+Lossless.dll
