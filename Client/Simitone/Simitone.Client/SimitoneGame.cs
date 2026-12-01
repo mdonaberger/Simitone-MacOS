@@ -275,6 +275,10 @@ namespace Simitone.Client
 
             base.Screen.Layers.Add(SceneMgr);
             base.Screen.Layers.Add(uiLayer);
+
+            UpscaleSettings.SetDefault(FSO.LotView.WorldConfig.Current.AA);
+            MacMenu.Install();
+            UpscaleSettings.Changed += ApplyUpscale;
             GameFacade.LastUpdateState = base.Screen.State;
 
             // Try setting icon again after full initialization (for window managers that need it)
@@ -428,6 +432,22 @@ namespace Simitone.Client
         /// UnloadContent will be called once per game and is the place to unload
         /// all content.
         /// </summary>
+        /// <summary>
+        /// Pushes the chosen AA level into worlds that already exist. Worlds created later pick it up in
+        /// TS1GameScreen.InitializeLot, because the menu is normally used while no world exists.
+        /// </summary>
+        private void ApplyUpscale(int aa)
+        {
+            FSO.LotView.WorldConfig.Current.AA = aa;
+            if (SceneMgr == null) return;
+            foreach (var scene in SceneMgr.Scenes)
+            {
+                var world = scene as FSO.LotView.World;
+                world?.ChangedWorldConfig(GraphicsDevice);
+                world?.ChangeAAMode(GraphicsDevice);
+            }
+        }
+
         protected override void Draw(GameTime gameTime)
         {
             MouseInputPump.Poll();

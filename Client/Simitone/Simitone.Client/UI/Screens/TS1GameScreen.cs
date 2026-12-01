@@ -610,6 +610,10 @@ namespace Simitone.Client.UI.Screens
         public void InitializeLot()
         {
             CleanupLastWorld();
+
+            // A world reads WorldConfig.AA during construction, and the menu selection is usually made on
+            // the neighbourhood screen where no world exists, so apply it before creating the world.
+            FSO.LotView.WorldConfig.Current.AA = Simitone.Client.UpscaleSettings.AA;
             World = new FSO.LotView.World(GameFacade.GraphicsDevice);
 
             World.Opacity = 1;
