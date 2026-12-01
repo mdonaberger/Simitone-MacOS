@@ -436,7 +436,8 @@ namespace Simitone.Client.UI.Panels
                     var divY0 = LocalPointScreenY(0);
                     var divY1 = LocalPointScreenY(128);
                     DrawLocalTextureRect(batch, Div, DivRect,
-                        new Rectangle(divX0, divY0, Math.Max(1, divX1 - divX0), Math.Max(1, divY1 - divY0)));
+                        new Rectangle(divX0, divY0, Math.Max(1, divX1 - divX0), Math.Max(1, divY1 - divY0)),
+                        UIStyle.Current.Bg);
                 }
             }
             base.Draw(batch);
