@@ -94,12 +94,15 @@ namespace Simitone.Client
             GlobalSettings.Default.GraphicsWidth = width;
             GlobalSettings.Default.GraphicsHeight = height;
 
+            var canvasWidth = (int)(width / FSOEnvironment.DPIScaleFactor);
+            var canvasHeight = (int)(height / FSOEnvironment.DPIScaleFactor);
+
             newChange = false;
             if (uiLayer?.CurrentUIScreen == null) return;
 
             uiLayer.SpriteBatch.ResizeBuffer(GlobalSettings.Default.GraphicsWidth, GlobalSettings.Default.GraphicsHeight);
-            GlobalSettings.Default.GraphicsWidth = (int)(width / FSOEnvironment.DPIScaleFactor);
-            GlobalSettings.Default.GraphicsHeight = (int)(height / FSOEnvironment.DPIScaleFactor);
+            GlobalSettings.Default.GraphicsWidth = canvasWidth;
+            GlobalSettings.Default.GraphicsHeight = canvasHeight;
             uiLayer.CurrentUIScreen.GameResized();
         }
 
@@ -265,8 +268,6 @@ namespace Simitone.Client
 
             WorldContent.Init(this.Services, Content.RootDirectory);
 
-            // The game draws into a canvas larger than the window on high-density displays, so resample
-            // it here with a selectable filter instead of letting the window server soften it.
             Presenter = new FramePresenter(GraphicsDevice, GlobalSettings.Default.GraphicsWidth, GlobalSettings.Default.GraphicsHeight);
             Presenter.Mode = Simitone.Client.UpscalePreference.Mode;
             Simitone.Client.UpscalePreference.Changed += mode => { if (Presenter != null) Presenter.Mode = mode; };
@@ -431,18 +432,7 @@ namespace Simitone.Client
         {
             MouseInputPump.Poll();
 
-            if (Presenter != null && base.Screen != null)
-            {
-                base.Screen.RenderTargetOverride = Presenter.SceneTarget;
-                base.Draw(gameTime);
-                Presenter.Present(Presenter.SceneTarget, GraphicsDevice.PresentationParameters.BackBufferWidth,
-                    GraphicsDevice.PresentationParameters.BackBufferHeight);
-            }
-            else
-            {
-                base.Draw(gameTime);
-            }
-
+            base.Draw(gameTime);
             TestMode.AfterDraw(GraphicsDevice);
         }
 
